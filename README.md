@@ -90,3 +90,48 @@ uv run python tests\test_stage_1_5_recorded_stream.py
 - Depth。
 - 搖桿。
 - 自主飛行。
+
+## Stage 2A：CityEnviron AirSim 連線
+
+功能流程：
+
+```text
+CityEnviron 可攜式環境
+→ 尋找真正的 AirSim / Unreal 執行檔
+→ 連線 127.0.0.1:41451
+→ 讀取 MultirotorState
+→ 轉成 DroneState
+```
+
+外部環境位置：
+
+```text
+C:\Users\a5201\Desktop\CityEnviron-portable-SimpleFlight-v1
+```
+
+主程式：
+
+```powershell
+uv run python main_stage_2a_airsim_connection.py
+```
+
+離線測試：
+
+```powershell
+uv run python tests\test_stage_2a_airsim_connection.py
+```
+
+正式連線測試：
+
+```powershell
+uv run python tests\test_stage_2a_airsim_live.py
+```
+
+安全範圍：
+
+- 不取得 RGB 或 Depth 圖片。
+- 不呼叫 `enableApiControl(True)`。
+- 不 arm。
+- 不起飛、不降落、不移動。
+- 不呼叫 `reset()`。
+- Python 結束時預設保留 AirSim 視窗。

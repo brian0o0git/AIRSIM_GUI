@@ -39,6 +39,19 @@ class Stage15RecordedStreamConfig:
 
 
 @dataclass(frozen=True)
+class Stage2AAirSimConnectionConfig:
+    environment_dir: Path
+    environment_executable: Path
+    auto_launch_environment: bool
+    host: str
+    port: int
+    rpc_startup_timeout_seconds: float
+    rpc_poll_interval_seconds: float
+    vehicle_name: str
+    close_environment_on_exit: bool
+
+
+@dataclass(frozen=True)
 class StreamConfig:
     frame_count: int
     fps: float
@@ -101,4 +114,19 @@ STAGE_1_5_RECORDED_STREAM_CONFIG = Stage15RecordedStreamConfig(
     output_dir=PROJECT_ROOT / "outputs" / "stage_1_5_recorded_stream",
     output_name_prefix="stage_1_5_frame",
     window_name="Stage 1.5 Recorded Flight YOLO",
+)
+
+
+STAGE_2A_AIRSIM_CONNECTION_CONFIG = Stage2AAirSimConnectionConfig(
+    environment_dir=Path(r"C:\Users\a5201\Desktop\CityEnviron-portable-SimpleFlight-v1"),
+    environment_executable=Path(
+        r"C:\Users\a5201\Desktop\CityEnviron-portable-SimpleFlight-v1\WindowsNoEditor\CityEnviron.exe"
+    ),
+    auto_launch_environment=True,
+    host="127.0.0.1",
+    port=41451,
+    rpc_startup_timeout_seconds=90.0,
+    rpc_poll_interval_seconds=1.0,
+    vehicle_name="",
+    close_environment_on_exit=False,
 )
