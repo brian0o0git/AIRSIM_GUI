@@ -6,8 +6,15 @@
 
 ## 環境設定
 
+本專案已使用既有 uv 與 `.venv`。一般執行與測試請沿用：
+
 ```powershell
-uv venv
+uv run python ...
+```
+
+缺少套件時，安裝到既有 `.venv`：
+
+```powershell
 uv pip install -r requirements.txt
 ```
 
@@ -40,3 +47,46 @@ CLI 視窗可按 `q` 或 `Esc` 提前停止。要調整 frame 數量、FPS、是
 4. `docs/03_yolo_mock_api.md`
 5. `docs/04_src_airsim_mock.md`
 6. `docs/05_gui_stream_display.md`
+
+## Stage 1.5：錄製飛行圖片串流
+
+功能流程：
+
+```text
+先前飛行圖片資料夾
+→ yolo26n.pt
+→ CUDA GPU device 0
+→ PySide6 GUI
+```
+
+圖片位置：
+
+```text
+assets/recorded_flight/
+```
+
+啟動指令：
+
+```powershell
+uv run python main_stage_1_5_recorded_gui.py
+```
+
+GPU 檢查：
+
+```powershell
+uv run python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU only')"
+```
+
+測試指令：
+
+```powershell
+uv run python tests\test_stage_1_5_recorded_stream.py
+```
+
+本階段尚未包含：
+
+- AirSim 即時連線。
+- 影片讀取。
+- Depth。
+- 搖桿。
+- 自主飛行。

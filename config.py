@@ -20,6 +20,25 @@ class YoloImageConfig:
 
 
 @dataclass(frozen=True)
+class Stage15RecordedStreamConfig:
+    source_dir: Path
+    image_patterns: tuple[str, ...]
+    camera_name: str
+    fps: float
+    frame_limit: int | None
+    loop: bool
+    model_source: str
+    confidence_threshold: float
+    iou_threshold: float
+    image_size: int
+    device: int
+    save_frames: bool
+    output_dir: Path
+    output_name_prefix: str
+    window_name: str
+
+
+@dataclass(frozen=True)
 class StreamConfig:
     frame_count: int
     fps: float
@@ -60,7 +79,26 @@ YOLO_IMAGE_CONFIG = YoloImageConfig(
     confidence_threshold=0.25,
     iou_threshold=0.45,
     image_size=640,
-    device=None,
+    device=0,
     output_path=PROJECT_ROOT / "outputs" / "real_yolo_2.png",
     window_name="Real YOLO Sample Image",
+)
+
+
+STAGE_1_5_RECORDED_STREAM_CONFIG = Stage15RecordedStreamConfig(
+    source_dir=PROJECT_ROOT / "assets" / "recorded_flight"/"images",
+    image_patterns=("*.jpg", "*.jpeg", "*.png"),
+    camera_name="recorded_front_center",
+    fps=12.0,
+    frame_limit=None,
+    loop=False,
+    model_source="yolo26n.pt",
+    confidence_threshold=0.25,
+    iou_threshold=0.45,
+    image_size=640,
+    device=0,
+    save_frames=False,
+    output_dir=PROJECT_ROOT / "outputs" / "stage_1_5_recorded_stream",
+    output_name_prefix="stage_1_5_frame",
+    window_name="Stage 1.5 Recorded Flight YOLO",
 )
