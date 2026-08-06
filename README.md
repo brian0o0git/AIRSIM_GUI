@@ -180,3 +180,51 @@ outputs/stage_2b_airsim_rgb/airsim_front_center_scene.png
 - 本階段不控制無人機。
 - 無人機所在位置與朝向會影響擷取圖片內容。
 - CityEnviron 目前未壓縮 RGB 回應已是正向，設定使用 `flip_vertical=False`。
+
+## Stage 2C：AirSim 單張 RGB＋YOLO
+
+功能流程：
+
+```text
+CityEnviron front_center
+→ AirSim RGB CameraFrame
+→ yolo26n.pt
+→ CUDA device 0
+→ Detection
+→ drawing.py
+→ PNG
+```
+
+執行：
+
+```powershell
+uv run python main_stage_2c_airsim_yolo_single_frame.py
+```
+
+離線測試：
+
+```powershell
+uv run python tests\test_stage_2c_airsim_yolo_single_frame.py
+```
+
+Live Test：
+
+```powershell
+uv run python tests\test_stage_2c_airsim_yolo_live.py
+```
+
+輸出：
+
+```text
+outputs/stage_2c_airsim_yolo/airsim_front_center_yolo.png
+```
+
+重要說明：
+
+- 使用真實 AirSim `front_center` Camera API。
+- 使用 `yolo26n.pt`。
+- 使用 CUDA GPU `device=0`。
+- Detection 為 0 是合法結果。
+- 本階段只處理單張畫面。
+- 本階段不控制無人機。
+- 本階段不提供即時 GUI。

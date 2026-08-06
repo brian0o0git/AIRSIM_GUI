@@ -65,6 +65,20 @@ class Stage2BAirSimRgbCaptureConfig:
 
 
 @dataclass(frozen=True)
+class Stage2CAirSimYoloSingleFrameConfig:
+    model_source: str
+    confidence_threshold: float
+    iou_threshold: float
+    image_size: int
+    device: int
+    output_dir: Path
+    output_filename: str
+    open_output_after_inference: bool
+    save_raw_frame: bool
+    raw_output_filename: str
+
+
+@dataclass(frozen=True)
 class StreamConfig:
     frame_count: int
     fps: float
@@ -155,4 +169,18 @@ STAGE_2B_AIRSIM_RGB_CAPTURE_CONFIG = Stage2BAirSimRgbCaptureConfig(
     output_dir=PROJECT_ROOT / "outputs" / "stage_2b_airsim_rgb",
     output_filename="airsim_front_center_scene.png",
     open_output_after_capture=False,
+)
+
+
+STAGE_2C_AIRSIM_YOLO_SINGLE_FRAME_CONFIG = Stage2CAirSimYoloSingleFrameConfig(
+    model_source="yolo26n.pt",
+    confidence_threshold=0.25,
+    iou_threshold=0.45,
+    image_size=640,
+    device=0,
+    output_dir=PROJECT_ROOT / "outputs" / "stage_2c_airsim_yolo",
+    output_filename="airsim_front_center_yolo.png",
+    open_output_after_inference=False,
+    save_raw_frame=False,
+    raw_output_filename="airsim_front_center_raw.png",
 )
