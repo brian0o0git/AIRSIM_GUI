@@ -1,0 +1,16 @@
+# AirSim Python client
+airsim
+
+# Image processing and display
+numpy
+opencv-python
+Pillow
+
+# YOLO inference
+ultralytics
+
+# Optional local configuration helper
+python-dotenv
+
+# Optional desktop GUI
+PySide6
