@@ -52,6 +52,19 @@ class Stage2AAirSimConnectionConfig:
 
 
 @dataclass(frozen=True)
+class Stage2BAirSimRgbCaptureConfig:
+    camera_name: str
+    image_type_name: str
+    pixels_as_float: bool
+    compress: bool
+    external_camera: bool
+    flip_vertical: bool
+    output_dir: Path
+    output_filename: str
+    open_output_after_capture: bool
+
+
+@dataclass(frozen=True)
 class StreamConfig:
     frame_count: int
     fps: float
@@ -129,4 +142,17 @@ STAGE_2A_AIRSIM_CONNECTION_CONFIG = Stage2AAirSimConnectionConfig(
     rpc_poll_interval_seconds=1.0,
     vehicle_name="",
     close_environment_on_exit=False,
+)
+
+
+STAGE_2B_AIRSIM_RGB_CAPTURE_CONFIG = Stage2BAirSimRgbCaptureConfig(
+    camera_name="front_center",
+    image_type_name="Scene",
+    pixels_as_float=False,
+    compress=False,
+    external_camera=False,
+    flip_vertical=False,
+    output_dir=PROJECT_ROOT / "outputs" / "stage_2b_airsim_rgb",
+    output_filename="airsim_front_center_scene.png",
+    open_output_after_capture=False,
 )

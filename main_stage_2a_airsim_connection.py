@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from config import STAGE_2A_AIRSIM_CONNECTION_CONFIG
-from src import RealAirSimClient, discover_airsim_executable, launch_airsim_environment
-from src.airsim_real import is_rpc_port_open
+from src import RealAirSimClient, discover_airsim_executable, ensure_airsim_environment_running
 
 
 def main() -> None:
@@ -16,22 +15,17 @@ def main() -> None:
 
     _validate_environment(config)
 
-    already_running = is_rpc_port_open(config.host, config.port)
-    launched_by_this_process = False
-    process = None
-    print(f"[RPC] already_running={already_running}", flush=True)
-
-    if not already_running and config.auto_launch_environment:
-        process = launch_airsim_environment(
-            config.environment_executable,
-            working_directory=config.environment_executable.parent,
-        )
-        launched_by_this_process = True
-        print(f"[ENV] launched_pid={process.pid}", flush=True)
-    elif not already_running:
-        raise RuntimeError("AirSim RPC is not running and auto_launch_environment is False.")
-
-    print(f"[RPC] launched_by_this_process={launched_by_this_process}", flush=True)
+    session = ensure_airsim_environment_running(
+        config.environment_executable,
+        host=config.host,
+        port=config.port,
+        auto_launch=config.auto_launch_environment,
+        working_directory=config.environment_executable.parent,
+    )
+    print(f"[RPC] already_running={session.already_running}", flush=True)
+    if session.process is not None:
+        print(f"[ENV] launched_pid={session.process.pid}", flush=True)
+    print(f"[RPC] launched_by_this_process={session.launched_by_this_process}", flush=True)
 
     client = RealAirSimClient(
         host=config.host,
@@ -55,8 +49,8 @@ def main() -> None:
     print("[SAFETY] arm_or_takeoff_command_sent=False", flush=True)
 
     client.disconnect()
-    if process is not None and config.close_environment_on_exit:
-        process.terminate()
+    if session.process is not None and config.close_environment_on_exit:
+        session.process.terminate()
 
 
 def _validate_environment(config) -> None:

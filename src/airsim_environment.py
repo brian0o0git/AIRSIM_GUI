@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import subprocess
 from pathlib import Path
+
+from .airsim_real import is_rpc_port_open
 
 
 class AirSimExecutableNotFoundError(RuntimeError):
@@ -14,6 +17,13 @@ class AirSimExecutableAmbiguousError(RuntimeError):
 
 class AirSimEnvironmentLaunchError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class AirSimEnvironmentSession:
+    already_running: bool
+    launched_by_this_process: bool
+    process: subprocess.Popen | None
 
 
 _EXCLUDED_EXE_NAMES = {
@@ -85,6 +95,34 @@ def launch_airsim_environment(
         return subprocess.Popen(launch_args, cwd=cwd)
     except OSError as error:
         raise AirSimEnvironmentLaunchError(f"Failed to launch AirSim environment: {executable}") from error
+
+
+def ensure_airsim_environment_running(
+    executable_path: Path,
+    host: str,
+    port: int,
+    auto_launch: bool,
+    working_directory: Path | None = None,
+) -> AirSimEnvironmentSession:
+    already_running = is_rpc_port_open(host, port)
+    if already_running:
+        return AirSimEnvironmentSession(
+            already_running=True,
+            launched_by_this_process=False,
+            process=None,
+        )
+
+    if not auto_launch:
+        raise AirSimEnvironmentLaunchError(
+            f"AirSim RPC is not running at {host}:{port} and auto_launch is False."
+        )
+
+    process = launch_airsim_environment(executable_path, working_directory=working_directory)
+    return AirSimEnvironmentSession(
+        already_running=False,
+        launched_by_this_process=True,
+        process=process,
+    )
 
 
 def _is_environment_executable_candidate(path: Path) -> bool:

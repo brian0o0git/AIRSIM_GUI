@@ -185,15 +185,15 @@ def test_connection_failure_mentions_host_port_timeout():
     raise RuntimeError("Expected connection failure")
 
 
-def test_get_camera_image_mentions_stage_2b():
+def test_get_camera_image_requires_connection():
     client = RealAirSimClient()
     try:
         client.get_camera_image()
-    except NotImplementedError as error:
-        if "Stage 2B" not in str(error):
-            raise RuntimeError("Expected Stage 2B message")
+    except Exception as error:
+        if "not connected" not in str(error):
+            raise RuntimeError("Expected not connected message")
         return
-    raise RuntimeError("Expected NotImplementedError")
+    raise RuntimeError("Expected get_camera_image() to fail before connection")
 
 
 def test_disconnect_does_not_control_or_close_environment():
@@ -292,7 +292,7 @@ def main():
         ("Fake AirSim client connects and reads state", test_fake_airsim_client_connects_and_reads_state),
         ("DroneState mapping is correct", test_drone_state_mapping_is_correct),
         ("connection failure mentions host port timeout", test_connection_failure_mentions_host_port_timeout),
-        ("get_camera_image mentions Stage 2B", test_get_camera_image_mentions_stage_2b),
+        ("get_camera_image requires connection", test_get_camera_image_requires_connection),
         ("disconnect does not control or close environment", test_disconnect_does_not_control_or_close_environment),
     ]
 

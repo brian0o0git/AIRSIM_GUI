@@ -135,3 +135,48 @@ uv run python tests\test_stage_2a_airsim_live.py
 - 不起飛、不降落、不移動。
 - 不呼叫 `reset()`。
 - Python 結束時預設保留 AirSim 視窗。
+
+## Stage 2B：AirSim 前置相機 RGB 擷取
+
+功能流程：
+
+```text
+CityEnviron front_center
+→ AirSim ImageType.Scene
+→ uncompressed RGB
+→ CameraFrame
+→ PNG
+```
+
+執行：
+
+```powershell
+uv run python main_stage_2b_airsim_rgb_capture.py
+```
+
+離線測試：
+
+```powershell
+uv run python tests\test_stage_2b_airsim_rgb_capture.py
+```
+
+Live Test：
+
+```powershell
+uv run python tests\test_stage_2b_airsim_rgb_live.py
+```
+
+輸出位置：
+
+```text
+outputs/stage_2b_airsim_rgb/airsim_front_center_scene.png
+```
+
+重要說明：
+
+- 擷取的是無人機 `front_center` 相機，不是 Unreal 視窗中的第三人稱追蹤畫面。
+- 本階段不執行 YOLO。
+- 本階段不持續串流。
+- 本階段不控制無人機。
+- 無人機所在位置與朝向會影響擷取圖片內容。
+- CityEnviron 目前未壓縮 RGB 回應已是正向，設定使用 `flip_vertical=False`。
