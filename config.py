@@ -79,6 +79,26 @@ class Stage2CAirSimYoloSingleFrameConfig:
 
 
 @dataclass(frozen=True)
+class Stage2DAirSimYoloGuiStreamConfig:
+    camera_name: str
+    model_source: str
+    confidence_threshold: float
+    iou_threshold: float
+    image_size: int
+    device: int
+    target_fps: float
+    warmup_frames: int
+    rolling_fps_window: int
+    window_name: str
+    window_width: int
+    window_height: int
+    close_environment_on_exit: bool
+    save_last_frame_on_exit: bool
+    output_dir: Path
+    last_frame_filename: str
+
+
+@dataclass(frozen=True)
 class StreamConfig:
     frame_count: int
     fps: float
@@ -183,4 +203,24 @@ STAGE_2C_AIRSIM_YOLO_SINGLE_FRAME_CONFIG = Stage2CAirSimYoloSingleFrameConfig(
     open_output_after_inference=False,
     save_raw_frame=False,
     raw_output_filename="airsim_front_center_raw.png",
+)
+
+
+STAGE_2D_AIRSIM_YOLO_GUI_STREAM_CONFIG = Stage2DAirSimYoloGuiStreamConfig(
+    camera_name="front_center",
+    model_source="yolo26n.pt",
+    confidence_threshold=0.25,
+    iou_threshold=0.45,
+    image_size=640,
+    device=0,
+    target_fps=12.0,
+    warmup_frames=2,
+    rolling_fps_window=30,
+    window_name="Stage 2D AirSim YOLO Stream",
+    window_width=1280,
+    window_height=820,
+    close_environment_on_exit=False,
+    save_last_frame_on_exit=False,
+    output_dir=PROJECT_ROOT / "outputs" / "stage_2d_airsim_yolo_stream",
+    last_frame_filename="last_annotated_frame.png",
 )

@@ -10,6 +10,7 @@ from .airsim_environment import (
 )
 from .airsim_mock import MockAirSimClient
 from .airsim_real import AirSimConnectionError, AirSimImageCaptureError, RealAirSimClient
+from .airsim_yolo_stream import AirSimYoloStreamProcessor, StreamFrameResult, StreamTiming
 from .recorded_stream import RecordedFrameClient, RecordedStreamExhaustedError
 from .vision_pipeline import VisionPipeline, VisionPipelineResult
 
@@ -21,12 +22,15 @@ __all__ = [
     "AirSimExecutableAmbiguousError",
     "AirSimExecutableNotFoundError",
     "AirSimImageCaptureError",
+    "AirSimYoloStreamProcessor",
     "CameraFrame",
     "DroneState",
     "MockAirSimClient",
     "RecordedFrameClient",
     "RecordedStreamExhaustedError",
     "RealAirSimClient",
+    "StreamFrameResult",
+    "StreamTiming",
     "VisionPipeline",
     "VisionPipelineResult",
     "discover_airsim_executable",

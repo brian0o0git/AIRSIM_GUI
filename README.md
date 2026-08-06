@@ -228,3 +228,48 @@ outputs/stage_2c_airsim_yolo/airsim_front_center_yolo.png
 - 本階段只處理單張畫面。
 - 本階段不控制無人機。
 - 本階段不提供即時 GUI。
+
+## Stage 2D：AirSim YOLO 即時 GUI
+
+功能流程：
+
+```text
+AirSim front_center live RGB
+→ yolo26n.pt GPU
+→ Detection
+→ drawing.py
+→ PySide6 GUI
+```
+
+執行：
+
+```powershell
+uv run python main_stage_2d_airsim_yolo_gui_stream.py
+```
+
+離線測試：
+
+```powershell
+$env:QT_QPA_PLATFORM="offscreen"
+uv run python tests\test_stage_2d_airsim_yolo_gui_stream.py
+```
+
+Live Test：
+
+```powershell
+$env:QT_QPA_PLATFORM="offscreen"
+uv run python tests\test_stage_2d_airsim_yolo_gui_live.py
+```
+
+操作：
+
+- 關閉視窗：標準關閉按鈕。
+- ESC：關閉視窗。
+- 本階段沒有飛行控制。
+
+重要說明：
+
+- GUI 顯示的是無人機 `front_center` 相機。
+- YOLO 使用 CUDA `device=0`。
+- Worker 只序列處理一幀，不累積過期幀。
+- Python 結束後 CityEnviron 預設保留。
