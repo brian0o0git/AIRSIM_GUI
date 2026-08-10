@@ -26,6 +26,7 @@ class RealAirSimClient:
         rpc_startup_timeout_seconds: float = 90.0,
         rpc_poll_interval_seconds: float = 1.0,
         flip_vertical: bool = False,
+        channel_order: str = "BGR",
         airsim_module: ModuleType | Any | None = None,
     ):
         self.host = host
@@ -34,6 +35,7 @@ class RealAirSimClient:
         self.rpc_startup_timeout_seconds = rpc_startup_timeout_seconds
         self.rpc_poll_interval_seconds = rpc_poll_interval_seconds
         self.flip_vertical = flip_vertical
+        self.channel_order = _normalize_channel_order(channel_order)
         self._airsim_module = airsim_module
         self._client = None
         self.is_connected = False
@@ -111,6 +113,7 @@ class RealAirSimClient:
             camera_name=camera_name,
             vehicle_name=self.vehicle_name,
             flip_vertical=self.flip_vertical,
+            channel_order=self.channel_order,
         )
         self._frame_index += 1
 
@@ -164,7 +167,13 @@ class RealAirSimClient:
         return self._client
 
 
-def _image_from_scene_response(responses, camera_name: str, vehicle_name: str, flip_vertical: bool = False):
+def _image_from_scene_response(
+    responses,
+    camera_name: str,
+    vehicle_name: str,
+    flip_vertical: bool = False,
+    channel_order: str = "BGR",
+):
     if not responses:
         raise AirSimImageCaptureError(
             f"AirSim image response list is empty for camera_name={camera_name!r}, "
@@ -213,12 +222,15 @@ def _image_from_scene_response(responses, camera_name: str, vehicle_name: str, f
         import numpy as np
         from PIL import Image
 
+        normalized_channel_order = _normalize_channel_order(channel_order)
         image_array = np.frombuffer(image_data, dtype=np.uint8).reshape(height, width, channels)
         if channels == 4:
             image_array = image_array[:, :, :3]
+        if normalized_channel_order == "BGR":
+            image_array = image_array[:, :, [2, 1, 0]]
         if flip_vertical:
             image_array = np.flipud(image_array)
-        image_array = np.ascontiguousarray(image_array)
+        image_array = np.ascontiguousarray(image_array, dtype=np.uint8)
         image = Image.fromarray(image_array, mode="RGB")
     except Exception as error:
         raise AirSimImageCaptureError(
@@ -227,6 +239,17 @@ def _image_from_scene_response(responses, camera_name: str, vehicle_name: str, f
         ) from error
 
     return image, byte_count
+
+
+def _normalize_channel_order(channel_order: str) -> str:
+    normalized = str(channel_order).strip().upper()
+    if normalized in {"BGR", "BGRA"}:
+        return "BGR"
+    if normalized in {"RGB", "RGBA"}:
+        return "RGB"
+    raise AirSimImageCaptureError(
+        f"Unsupported AirSim image channel_order={channel_order!r}; expected BGR, BGRA, RGB, or RGBA"
+    )
 
 
 def is_rpc_port_open(host: str, port: int, timeout_seconds: float = 1.0) -> bool:

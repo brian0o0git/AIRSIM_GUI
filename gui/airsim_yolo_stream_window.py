@@ -8,6 +8,8 @@ from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QImage, QKeyEvent, QPixmap
 from PySide6.QtWidgets import QGridLayout, QLabel, QMainWindow, QSizePolicy, QVBoxLayout, QWidget
 
+from .image_conversion import pil_rgb_to_qimage
+
 
 class AirSimYoloStreamWorker(QObject):
     frame_ready = Signal(object)
@@ -30,6 +32,7 @@ class AirSimYoloStreamWorker(QObject):
         self.processor = None
         self.warmup_times: list[float] = []
         self.processed_frames = 0
+        self.stop_reason = "UnexpectedFinished"
 
     @Slot()
     def run(self) -> None:
@@ -80,6 +83,7 @@ class AirSimYoloStreamWorker(QObject):
                     }
                 )
                 if self.max_frames is not None and self.processed_frames >= self.max_frames:
+                    self.stop_reason = "StoppedByTestLimit"
                     break
                 elapsed = time.perf_counter() - frame_started
                 sleep_seconds = self.processor.compute_sleep_seconds(elapsed)
@@ -87,6 +91,7 @@ class AirSimYoloStreamWorker(QObject):
                     self.stop_requested.wait(sleep_seconds)
         except Exception as error:
             print(f"[WORKER] error={error}", flush=True)
+            self.stop_reason = "StoppedByError"
             self.error_occurred.emit(str(error))
         finally:
             if self.processor is not None:
@@ -97,6 +102,7 @@ class AirSimYoloStreamWorker(QObject):
 
     @Slot()
     def stop(self) -> None:
+        self.stop_reason = "StoppedByUser"
         self.stop_requested.set()
 
 
@@ -236,8 +242,4 @@ class AirSimYoloStreamWindow(QMainWindow):
 
 
 def _pil_to_qimage(image) -> QImage:
-    rgb_image = image.convert("RGB")
-    width, height = rgb_image.size
-    image_bytes = rgb_image.tobytes("raw", "RGB")
-    bytes_per_line = width * 3
-    return QImage(image_bytes, width, height, bytes_per_line, QImage.Format.Format_RGB888).copy()
+    return pil_rgb_to_qimage(image)

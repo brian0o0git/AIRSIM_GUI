@@ -95,8 +95,8 @@ def test_rgb_three_channel_conversion_is_correct():
     frame = client.get_camera_image("front_center")
     if frame.image.mode != "RGB" or frame.image.size != (2, 2):
         raise RuntimeError("Expected RGB 2x2 image")
-    if frame.image.getpixel((0, 0)) != (10, 20, 30):
-        raise RuntimeError("Expected default image orientation to be preserved")
+    if frame.image.getpixel((0, 0)) != (30, 20, 10):
+        raise RuntimeError("Expected BGR raw bytes to decode to RGB")
 
 
 def test_optional_vertical_flip_is_supported():
@@ -106,7 +106,7 @@ def test_optional_vertical_flip_is_supported():
     client = connected_client(fake_module)
     client.flip_vertical = True
     frame = client.get_camera_image("front_center")
-    if frame.image.getpixel((0, 0)) != (70, 80, 90):
+    if frame.image.getpixel((0, 0)) != (90, 80, 70):
         raise RuntimeError("Expected optional vertical flip to move bottom row to top")
 
 
@@ -116,8 +116,8 @@ def test_rgba_four_channel_drops_alpha():
     fake_module = FakeAirSimModule(response=FakeImageResponse(2, 2, top + bottom))
     client = connected_client(fake_module)
     frame = client.get_camera_image("front_center")
-    if frame.image.getpixel((0, 0)) != (1, 2, 3):
-        raise RuntimeError("Expected alpha channel to be removed")
+    if frame.image.getpixel((0, 0)) != (3, 2, 1):
+        raise RuntimeError("Expected BGRA alpha removal and BGR to RGB conversion")
 
 
 def test_empty_response_list_fails():

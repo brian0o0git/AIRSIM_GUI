@@ -99,6 +99,35 @@ class Stage2DAirSimYoloGuiStreamConfig:
 
 
 @dataclass(frozen=True)
+class Stage2EManualFlightConfig:
+    horizontal_speed_mps: float
+    vertical_speed_mps: float
+    yaw_rate_deg_s: float
+    control_rate_hz: float
+    command_duration_s: float
+    braking_duration_s: float
+    braking_max_duration_s: float
+    braking_horizontal_speed_threshold_mps: float
+    braking_vertical_speed_threshold_mps: float
+    braking_angular_speed_threshold: float
+    braking_stable_ticks_required: int
+    ground_speed_xy_threshold_mps: float
+    ground_speed_z_threshold_mps: float
+    ground_angular_speed_threshold: float
+    ground_confirmation_seconds: float
+    auto_hover_on_key_release: bool
+    auto_hover_on_close: bool
+    auto_land_on_close: bool
+    require_window_focus: bool
+    rpc_timeout_seconds: float
+    rpc_probe_timeout_seconds: float
+    existing_rpc_unresponsive_timeout_seconds: float
+    window_name: str
+    window_width: int
+    window_height: int
+
+
+@dataclass(frozen=True)
 class StreamConfig:
     frame_count: int
     fps: float
@@ -223,4 +252,33 @@ STAGE_2D_AIRSIM_YOLO_GUI_STREAM_CONFIG = Stage2DAirSimYoloGuiStreamConfig(
     save_last_frame_on_exit=False,
     output_dir=PROJECT_ROOT / "outputs" / "stage_2d_airsim_yolo_stream",
     last_frame_filename="last_annotated_frame.png",
+)
+
+
+STAGE_2E_MANUAL_FLIGHT_CONFIG = Stage2EManualFlightConfig(
+    horizontal_speed_mps=1.5,
+    vertical_speed_mps=1.0,
+    yaw_rate_deg_s=30.0,
+    control_rate_hz=10.0,
+    command_duration_s=0.15,
+    braking_duration_s=0.8,
+    braking_max_duration_s=3.0,
+    braking_horizontal_speed_threshold_mps=0.20,
+    braking_vertical_speed_threshold_mps=0.08,
+    braking_angular_speed_threshold=0.08,
+    braking_stable_ticks_required=4,
+    ground_speed_xy_threshold_mps=0.10,
+    ground_speed_z_threshold_mps=0.05,
+    ground_angular_speed_threshold=0.05,
+    ground_confirmation_seconds=1.0,
+    auto_hover_on_key_release=True,
+    auto_hover_on_close=True,
+    auto_land_on_close=False,
+    require_window_focus=True,
+    rpc_timeout_seconds=2.0,
+    rpc_probe_timeout_seconds=1.0,
+    existing_rpc_unresponsive_timeout_seconds=15.0,
+    window_name="Stage 2E Manual Flight YOLO GUI",
+    window_width=1280,
+    window_height=900,
 )
