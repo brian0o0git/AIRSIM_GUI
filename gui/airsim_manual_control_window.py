@@ -44,6 +44,8 @@ class AirSimManualControlWindow(QMainWindow):
         window_height: int,
         gpu_name: str,
         camera_name: str,
+        gamepad_worker: QObject | None = None,
+        close_all_handler: Callable[[], str] | None = None,
     ):
         super().__init__()
         self.stream_worker_factory = stream_worker_factory
@@ -51,10 +53,14 @@ class AirSimManualControlWindow(QMainWindow):
         self.stream_thread: QThread | None = None
         self.control_worker = control_worker
         self.control_thread = QThread(self)
+        self.gamepad_worker = gamepad_worker
+        self.gamepad_thread: QThread | None = None
+        self.close_all_handler = close_all_handler
         self.gpu_name = gpu_name
         self.camera_name = camera_name
         self._latest_source_qimage: QImage | None = None
         self._closing = False
+        self._close_all_requested = False
         self._control_state: dict[str, object] = {}
         self._pressed_keys: set[str] = set()
 
@@ -62,18 +68,27 @@ class AirSimManualControlWindow(QMainWindow):
         self.resize(window_width, window_height)
         self._build_ui()
         self._connect_control_worker()
+        self._connect_gamepad_worker()
         self._create_stream_worker()
 
     def start(self) -> None:
         self.control_worker.moveToThread(self.control_thread)
         self.control_thread.started.connect(self.control_worker.start)
         self.control_thread.start()
+        if self.gamepad_worker is not None:
+            if self.gamepad_thread is None:
+                raise RuntimeError("Gamepad thread was not initialized.")
+            self.gamepad_worker.moveToThread(self.gamepad_thread)
+            self.gamepad_thread.started.connect(self.gamepad_worker.start)
+            self.gamepad_thread.start()
         self._start_stream_thread()
 
     def request_stop(self) -> None:
         self.clear_movement_requested.emit()
         if self.stream_worker is not None:
             self.stream_worker.stop()
+        if self.gamepad_worker is not None and hasattr(self.gamepad_worker, "stop"):
+            self.gamepad_worker.stop()
         if hasattr(self.control_worker, "stop"):
             self.control_worker.stop()
 
@@ -107,6 +122,10 @@ class AirSimManualControlWindow(QMainWindow):
         restart_button.clicked.connect(self.restart_stream)
         self.buttons["restart_stream"] = restart_button
         button_row.addWidget(restart_button)
+        close_all_button = QPushButton("Close All")
+        close_all_button.clicked.connect(self.close_all)
+        self.buttons["close_all"] = close_all_button
+        button_row.addWidget(close_all_button)
         root_layout.addLayout(button_row)
 
         stats_widget = QWidget()
@@ -140,6 +159,13 @@ class AirSimManualControlWindow(QMainWindow):
             ("safe_to_disarm", "Safe To Disarm"),
             ("ground_reason", "Ground Contact Reason"),
             ("collision", "Collision Diagnostic"),
+            ("gamepad_connected", "Gamepad Connected"),
+            ("gamepad_device", "Gamepad Device"),
+            ("input_source", "Input Source"),
+            ("gamepad_left_x", "Left Stick X"),
+            ("gamepad_left_y", "Left Stick Y"),
+            ("gamepad_right_x", "Right Stick X"),
+            ("gamepad_right_y", "Right Stick Y"),
         ]
         for index, (key, title) in enumerate(fields):
             row = index // 2
@@ -170,6 +196,17 @@ class AirSimManualControlWindow(QMainWindow):
         self.control_worker.error_occurred.connect(self.show_error)
         self.control_worker.finished.connect(self.control_thread.quit)
 
+    def _connect_gamepad_worker(self) -> None:
+        if self.gamepad_worker is None:
+            return
+        self.gamepad_thread = QThread(self)
+        self.gamepad_worker.state_changed.connect(self.update_gamepad_state)
+        self.gamepad_worker.intent_changed.connect(self.control_worker.update_gamepad_intent)
+        self.gamepad_worker.disconnected.connect(self.control_worker.clear_gamepad_intent)
+        self.gamepad_worker.disconnected.connect(self.update_gamepad_status)
+        self.gamepad_worker.error_occurred.connect(self.show_error)
+        self.gamepad_worker.finished.connect(self.gamepad_thread.quit)
+
     def _create_stream_worker(self) -> None:
         self.stream_worker = self.stream_worker_factory()
         self.stream_thread = QThread(self)
@@ -195,6 +232,17 @@ class AirSimManualControlWindow(QMainWindow):
                 return
         self._create_stream_worker()
         self._start_stream_thread()
+
+    @Slot()
+    def close_all(self) -> None:
+        api = bool(self._control_state.get("api_control_enabled", False))
+        armed = bool(self._control_state.get("armed", False))
+        busy = bool(self._control_state.get("action_busy", False))
+        if api or armed or busy:
+            self.show_error("Please Disarm and Disable API Control before Close All")
+            return
+        self._close_all_requested = True
+        self.close()
 
     @Slot(object)
     def update_frame(self, qimage: QImage) -> None:
@@ -248,7 +296,24 @@ class AirSimManualControlWindow(QMainWindow):
             f"{state.get('collision_object_name', '')} {state.get('collision_timestamp', '')}"
         )
         self.labels["collision"].setText(collision.strip())
+        self.labels["input_source"].setText(str(state.get("input_source", "None")))
         self._refresh_buttons()
+
+    @Slot(dict)
+    def update_gamepad_state(self, state: dict) -> None:
+        self.labels["gamepad_connected"].setText(str(state.get("gamepad_connected", False)))
+        self.labels["gamepad_device"].setText(str(state.get("gamepad_device", "")))
+        self.labels["input_source"].setText(str(state.get("input_source", "None")))
+        self.labels["gamepad_left_x"].setText(f"{float(state.get('gamepad_left_x', 0.0)):.2f}")
+        self.labels["gamepad_left_y"].setText(f"{float(state.get('gamepad_left_y', 0.0)):.2f}")
+        self.labels["gamepad_right_x"].setText(f"{float(state.get('gamepad_right_x', 0.0)):.2f}")
+        self.labels["gamepad_right_y"].setText(f"{float(state.get('gamepad_right_y', 0.0)):.2f}")
+
+    @Slot(str)
+    def update_gamepad_status(self, message: str) -> None:
+        self.labels["gamepad_connected"].setText("False")
+        self.labels["input_source"].setText("None")
+        self.labels["status"].setText(message)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -298,6 +363,20 @@ class AirSimManualControlWindow(QMainWindow):
             self.show_error("Control worker stop timeout")
             event.ignore()
             return
+        if self.gamepad_thread is not None and self.gamepad_thread.isRunning() and not self.gamepad_thread.wait(5000):
+            self.show_error("Gamepad worker stop timeout")
+            event.ignore()
+            return
+        if self._close_all_requested and self.close_all_handler is not None:
+            try:
+                message = self.close_all_handler()
+                if message:
+                    print(f"[CLOSE-ALL] {message}", flush=True)
+            except Exception as error:
+                self.show_error(str(error))
+                event.ignore()
+                self._close_all_requested = False
+                return
         event.accept()
 
     def _refresh_pixmap(self) -> None:
@@ -328,6 +407,7 @@ class AirSimManualControlWindow(QMainWindow):
         self.buttons["disable_api"].setEnabled(connected and api and not armed and not busy)
         self.buttons["reconnect"].setEnabled(not busy)
         self.buttons["restart_stream"].setEnabled(True)
+        self.buttons["close_all"].setEnabled(not api and not armed and not busy)
 
     def _stream_thread_finished(self) -> None:
         if self._closing:

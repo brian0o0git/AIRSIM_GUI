@@ -11,6 +11,8 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
+from .gamepad_input import GAMEPAD_SOURCE, KEYBOARD_SOURCE, NO_INPUT_SOURCE, ManualControlIntent
+
 
 MOVEMENT_KEYS = frozenset({"W", "A", "S", "D", "R", "F", "Q", "E"})
 HOVER_KEY = "SPACE"
@@ -77,6 +79,8 @@ def validate_manual_flight_config(config) -> None:
         "rpc_timeout_seconds",
         "rpc_probe_timeout_seconds",
         "existing_rpc_unresponsive_timeout_seconds",
+        "gamepad_deadzone",
+        "gamepad_poll_rate_hz",
     )
     for field in positive_fields:
         if getattr(config, field) <= 0:
@@ -92,10 +96,24 @@ def validate_manual_flight_config(config) -> None:
 
 
 def compute_manual_command(pressed_keys: set[str], config) -> ManualControlCommand:
-    vx = _axis_value(pressed_keys, positive="W", negative="S") * config.horizontal_speed_mps
-    vy = _axis_value(pressed_keys, positive="D", negative="A") * config.horizontal_speed_mps
-    vz = _axis_value(pressed_keys, positive="F", negative="R") * config.vertical_speed_mps
-    yaw_rate = _axis_value(pressed_keys, positive="E", negative="Q") * config.yaw_rate_deg_s
+    return command_from_intent(keyboard_intent_from_keys(pressed_keys), config)
+
+
+def keyboard_intent_from_keys(pressed_keys: set[str]) -> ManualControlIntent:
+    return ManualControlIntent(
+        forward_back=_axis_value(pressed_keys, positive="W", negative="S"),
+        left_right=_axis_value(pressed_keys, positive="D", negative="A"),
+        vertical=_axis_value(pressed_keys, positive="F", negative="R"),
+        yaw=_axis_value(pressed_keys, positive="E", negative="Q"),
+        input_source=KEYBOARD_SOURCE if any(key in pressed_keys for key in MOVEMENT_KEYS) else NO_INPUT_SOURCE,
+    )
+
+
+def command_from_intent(intent: ManualControlIntent, config) -> ManualControlCommand:
+    vx = intent.forward_back * config.horizontal_speed_mps
+    vy = intent.left_right * config.horizontal_speed_mps
+    vz = intent.vertical * config.vertical_speed_mps
+    yaw_rate = intent.yaw * config.yaw_rate_deg_s
     return ManualControlCommand(vx=vx, vy=vy, vz=vz, yaw_rate=yaw_rate)
 
 
@@ -196,6 +214,8 @@ class AirSimManualControlWorker(QObject):
         self._stop_requested = threading.Event()
         self._lock = threading.RLock()
         self.pressed_keys: set[str] = set()
+        self._gamepad_intent = ManualControlIntent()
+        self._active_input_source = NO_INPUT_SOURCE
         self._pending_action: str | None = None
         self.control_connected = False
         self.api_control_enabled = False
@@ -262,6 +282,8 @@ class AirSimManualControlWorker(QObject):
                 self._handle_rpc_error(error, context="shutdown_hover")
         with self._lock:
             self.pressed_keys.clear()
+            self._gamepad_intent = ManualControlIntent()
+            self._active_input_source = NO_INPUT_SOURCE
             self._pending_action = None
             self._braking_state = None
         self.control_connected = False
@@ -278,6 +300,8 @@ class AirSimManualControlWorker(QObject):
             if is_pressed:
                 if normalized == HOVER_KEY:
                     self.pressed_keys.clear()
+                    self._gamepad_intent = ManualControlIntent()
+                    self._active_input_source = KEYBOARD_SOURCE
                     self._cancel_braking_locked("space")
                     self._queue_hover_once_locked()
                 else:
@@ -289,23 +313,71 @@ class AirSimManualControlWorker(QObject):
             else:
                 self.pressed_keys.discard(normalized)
             has_movement = self._movement_keys_pressed_locked()
+            if not self._gamepad_intent.has_motion:
+                self._active_input_source = KEYBOARD_SOURCE if has_movement else NO_INPUT_SOURCE
             if (
                 not is_pressed
                 and normalized in MOVEMENT_KEYS
                 and had_movement
                 and not has_movement
                 and self.config.auto_hover_on_key_release
+                and not self._gamepad_intent.has_motion
             ):
                 self._start_braking_locked(f"key_release:{normalized}")
+        self._emit_command()
+
+    @Slot(dict)
+    def update_gamepad_intent(self, intent: dict) -> None:
+        gamepad_intent = ManualControlIntent(
+            forward_back=float(intent.get("forward_back", 0.0)),
+            left_right=float(intent.get("left_right", 0.0)),
+            vertical=float(intent.get("vertical", 0.0)),
+            yaw=float(intent.get("yaw", 0.0)),
+            emergency_hover=bool(intent.get("emergency_hover", False)),
+            input_source=str(intent.get("input_source", GAMEPAD_SOURCE)),
+        )
+        with self._lock:
+            was_active = self._gamepad_intent.has_motion
+            self._gamepad_intent = gamepad_intent
+            if gamepad_intent.emergency_hover:
+                self.pressed_keys.clear()
+                self._active_input_source = GAMEPAD_SOURCE
+                self._cancel_braking_locked("gamepad_emergency_hover")
+                self._queue_hover_once_locked()
+            elif gamepad_intent.has_motion:
+                self._active_input_source = GAMEPAD_SOURCE
+                if self._braking_state is not None:
+                    self._cancel_braking_locked("gamepad_new_input")
+                if gamepad_intent.vertical > 0.0:
+                    self.descent_was_requested = True
+            else:
+                self._active_input_source = KEYBOARD_SOURCE if self._movement_keys_pressed_locked() else NO_INPUT_SOURCE
+                if was_active and self.config.auto_hover_on_key_release:
+                    self._start_braking_locked("gamepad_release")
+        self._emit_command()
+
+    @Slot(str)
+    def clear_gamepad_intent(self, reason: str = "gamepad_disconnected") -> None:
+        with self._lock:
+            was_active = self._gamepad_intent.has_motion
+            self._gamepad_intent = ManualControlIntent()
+            self._active_input_source = KEYBOARD_SOURCE if self._movement_keys_pressed_locked() else NO_INPUT_SOURCE
+            if was_active and self.config.auto_hover_on_key_release:
+                started = self._start_braking_locked(reason)
+                if not started:
+                    self._queue_hover_once_locked()
         self._emit_command()
 
     @Slot()
     def clear_movement_keys(self) -> None:
         with self._lock:
             had_keys = bool(self.pressed_keys)
+            had_gamepad = self._gamepad_intent.has_motion
             had_braking = self._braking_state is not None
             self.pressed_keys.clear()
-            if (had_keys or had_braking) and self.config.auto_hover_on_key_release:
+            self._gamepad_intent = ManualControlIntent()
+            self._active_input_source = NO_INPUT_SOURCE
+            if (had_keys or had_gamepad or had_braking) and self.config.auto_hover_on_key_release:
                 self._cancel_braking_locked("clear_movement_keys")
                 self._queue_hover_once_locked()
         self._emit_command()
@@ -339,6 +411,9 @@ class AirSimManualControlWorker(QObject):
     @Slot()
     def request_hover(self) -> None:
         with self._lock:
+            self.pressed_keys.clear()
+            self._gamepad_intent = ManualControlIntent()
+            self._active_input_source = NO_INPUT_SOURCE
             self._cancel_braking_locked("button")
             queued = self._queue_hover_once_locked()
         if queued:
@@ -542,7 +617,8 @@ class AirSimManualControlWorker(QObject):
     def _send_current_command_if_allowed(self) -> str | None:
         with self._lock:
             pressed = set(self.pressed_keys)
-        command = compute_manual_command(pressed, self.config)
+            intent = self._effective_intent_locked(pressed)
+        command = command_from_intent(intent, self.config)
         self._last_command = command
         self._emit_command()
         if not command.has_motion:
@@ -561,6 +637,14 @@ class AirSimManualControlWorker(QObject):
         self._send_velocity_command(command, source="move", command_label="move")
         self._last_motion_command = command
         return "move"
+
+    def _effective_intent_locked(self, pressed_keys: set[str] | None = None) -> ManualControlIntent:
+        if self._gamepad_intent.has_motion or self._gamepad_intent.emergency_hover:
+            self._active_input_source = GAMEPAD_SOURCE
+            return self._gamepad_intent
+        keyboard_intent = keyboard_intent_from_keys(pressed_keys if pressed_keys is not None else set(self.pressed_keys))
+        self._active_input_source = KEYBOARD_SOURCE if keyboard_intent.has_motion else NO_INPUT_SOURCE
+        return keyboard_intent
 
     def _movement_allowed(self) -> bool:
         return self.control_connected and self.api_control_enabled and self.armed and self.has_taken_off
@@ -767,6 +851,8 @@ class AirSimManualControlWorker(QObject):
     def _handle_rpc_error(self, error: Exception, *, context: str) -> None:
         with self._lock:
             self.pressed_keys.clear()
+            self._gamepad_intent = ManualControlIntent()
+            self._active_input_source = NO_INPUT_SOURCE
             self._pending_action = None
             self._braking_state = None
         self.control_connected = False
@@ -794,6 +880,7 @@ class AirSimManualControlWorker(QObject):
                 "yaw_rate": self._last_command.yaw_rate,
                 "pressed_keys": tuple(sorted(self.pressed_keys)),
                 "control_mode": self.control_mode,
+                "input_source": self._active_input_source,
             }
         )
 
@@ -825,6 +912,7 @@ class AirSimManualControlWorker(QObject):
             "collision_has_collided": self.collision_has_collided,
             "collision_object_name": self.collision_object_name,
             "collision_timestamp": self.collision_timestamp,
+            "input_source": self._active_input_source,
         }
 
     def _log_control_state(self, flight_command: str) -> None:

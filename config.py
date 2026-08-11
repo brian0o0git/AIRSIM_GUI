@@ -122,6 +122,9 @@ class Stage2EManualFlightConfig:
     rpc_timeout_seconds: float
     rpc_probe_timeout_seconds: float
     existing_rpc_unresponsive_timeout_seconds: float
+    gamepad_enabled: bool
+    gamepad_deadzone: float
+    gamepad_poll_rate_hz: float
     window_name: str
     window_width: int
     window_height: int
@@ -278,6 +281,9 @@ STAGE_2E_MANUAL_FLIGHT_CONFIG = Stage2EManualFlightConfig(
     rpc_timeout_seconds=2.0,
     rpc_probe_timeout_seconds=1.0,
     existing_rpc_unresponsive_timeout_seconds=15.0,
+    gamepad_enabled=True,
+    gamepad_deadzone=0.08,
+    gamepad_poll_rate_hz=50.0,
     window_name="Stage 2E Manual Flight YOLO GUI",
     window_width=1280,
     window_height=900,

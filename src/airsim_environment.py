@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import subprocess
+import os
 from pathlib import Path
+import signal
+import subprocess
+import time
 
 from .airsim_real import is_rpc_port_open
 
@@ -125,6 +128,103 @@ def ensure_airsim_environment_running(
     )
 
 
+def terminate_verified_airsim_process(
+    *,
+    session: AirSimEnvironmentSession,
+    executable_path: Path,
+    host: str,
+    port: int,
+    timeout_seconds: float = 10.0,
+    command_runner=subprocess.run,
+    sleep_func=time.sleep,
+) -> str:
+    expected_executable = Path(executable_path)
+    if session.process is not None and session.process.poll() is None:
+        pid = int(session.process.pid)
+        session.process.send_signal(signal.SIGTERM)
+        try:
+            session.process.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired as error:
+            raise AirSimEnvironmentLaunchError(
+                f"Verified CityEnviron process did not exit within {timeout_seconds:.1f}s; pid={pid}"
+            ) from error
+        return f"Verified launched CityEnviron process closed; pid={pid}"
+
+    listener_pid = find_rpc_listener_pid(host=host, port=port, command_runner=command_runner)
+    if listener_pid is None:
+        return "No AirSim RPC listener process was found; CityEnviron may already be closed."
+
+    executable = get_process_executable_path(listener_pid, command_runner=command_runner)
+    if executable is None:
+        raise AirSimEnvironmentLaunchError(
+            f"RPC listener PID {listener_pid} was found, but executable path could not be verified."
+        )
+    if not _same_windows_path(executable, expected_executable):
+        raise AirSimEnvironmentLaunchError(
+            "RPC listener executable does not match expected CityEnviron executable: "
+            f"pid={listener_pid} executable={executable} expected={expected_executable}"
+        )
+
+    os.kill(listener_pid, signal.SIGTERM)
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if not is_process_running(listener_pid, command_runner=command_runner):
+            return f"Verified existing CityEnviron process closed; pid={listener_pid}"
+        sleep_func(0.25)
+    raise AirSimEnvironmentLaunchError(
+        f"Verified CityEnviron process did not exit within {timeout_seconds:.1f}s; pid={listener_pid}"
+    )
+
+
+def find_rpc_listener_pid(*, host: str, port: int, command_runner=subprocess.run) -> int | None:
+    del host
+    script = (
+        "$conn = Get-NetTCPConnection "
+        f"-LocalPort {int(port)} -State Listen -ErrorAction SilentlyContinue | "
+        "Select-Object -First 1; "
+        "if ($conn) { [Console]::WriteLine($conn.OwningProcess) }"
+    )
+    result = command_runner(
+        ["powershell", "-NoProfile", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if result.returncode != 0:
+        return None
+    output = result.stdout.strip()
+    return int(output) if output else None
+
+
+def get_process_executable_path(pid: int, command_runner=subprocess.run) -> Path | None:
+    script = (
+        f"$proc = Get-CimInstance Win32_Process -Filter \"ProcessId = {int(pid)}\" "
+        "-ErrorAction SilentlyContinue; "
+        "if ($proc) { [Console]::WriteLine($proc.ExecutablePath) }"
+    )
+    result = command_runner(
+        ["powershell", "-NoProfile", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if result.returncode != 0:
+        return None
+    output = result.stdout.strip()
+    return Path(output) if output else None
+
+
+def is_process_running(pid: int, command_runner=subprocess.run) -> bool:
+    script = f"if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{ exit 0 }} else {{ exit 1 }}"
+    result = command_runner(
+        ["powershell", "-NoProfile", "-Command", script],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    return result.returncode == 0
+
+
 def _is_environment_executable_candidate(path: Path) -> bool:
     name = path.name.lower()
     if name in _EXCLUDED_EXE_NAMES:
@@ -157,3 +257,7 @@ def _candidate_score(path: Path, root: Path) -> int:
         score += 10
 
     return score
+
+
+def _same_windows_path(left: Path, right: Path) -> bool:
+    return str(Path(left).expanduser().resolve()).casefold() == str(Path(right).expanduser().resolve()).casefold()
